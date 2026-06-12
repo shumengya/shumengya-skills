@@ -1,0 +1,3 @@
+interface:
+  display_name: "Linux SSH Operator"
+  short_description: "Operate Linux servers, SSH aliases, and passwordless login"

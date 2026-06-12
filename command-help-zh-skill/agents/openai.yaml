@@ -1,0 +1,4 @@
+interface:
+  display_name: "Command Help Chinese Highlight"
+  short_description: "Translate any CLI help text into Chinese with yellow-highlighted descriptions only"
+  default_prompt: "Create a standalone no-dependency Bash help wrapper for the specified command. Translate its help text into Chinese, keep command names and arguments uncolored, and highlight only descriptions in yellow."
