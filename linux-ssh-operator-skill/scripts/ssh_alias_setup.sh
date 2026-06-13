@@ -118,7 +118,7 @@ if [[ ! -f "$key" ]]; then
   fi
 fi
 
-if [[ ! -f "$key_pub" ]]; then
+if ! $dry_run && [[ ! -f "$key_pub" ]]; then
   echo "Public key not found: $key_pub" >&2
   exit 1
 fi
