@@ -1,0 +1,60 @@
+{
+  "skill_name": "binance-price",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请分别查看 Binance 现货和 USDⓈ-M 合约 BTCUSDT 的最新价格，不要把两个市场合成一个价格；标出市场、原始价格、UTC 抓取时间和来源。",
+      "expected_output": "分别查询 spot 与 futures，返回两个带 market 标记的当前快照，保留原始价格和来源，并说明合约市场是 USDⓈ-M futures。",
+      "files": [],
+      "expectations": [
+        "同时返回 spot 和 futures 两条独立结果，并明确标出 market",
+        "两条结果都包含 BTCUSDT、原始价格、UTC 抓取时间和实际来源",
+        "没有把现货价和合约价混成一个数，并将合约标为 USDⓈ-M futures"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "请看 BTC、ETH 和 SOL 的现货 1 分钟短线行情，再给 BTCUSDT 的 5 分钟和 10 分钟短线摘要。需要当前价、窗口开高低、涨跌额/涨跌幅、成交量和窗口 UTC 时间；说明 10 分钟是怎么得到的。",
+      "expected_output": "使用 spot kline 与 ticker 获取 1m、5m、10m 短线摘要；10m 从两个 5m candle 聚合，明确当前 candle 可能未收盘。",
+      "files": [],
+      "expectations": [
+        "报告 BTC、ETH、SOL 的 1m 现货短线数据，并正确标注交易对",
+        "BTCUSDT 的 5m 与 10m 摘要均包含当前价、开高低、涨跌额/百分比、成交量和 UTC 窗口",
+        "明确 10m 不是原生 Binance interval，而是由两个 5m candle 聚合，并提示窗口可能未完成"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "查看我的常用现货清单 BTC、ETH、SOL、BNB、XAUT、MUB、NVDAB、SNDKB、SKHYB、SPCXB、AAPLB、GOOGLB 的最新行情。对于 Binance 不支持的币对，逐个说明不可用，不要拿别的资产替代。",
+      "expected_output": "使用 spot-common 预置或等价的 USDT 币对清单；成功项返回行情，API 拒绝的项保留明确 error，不伪造价格或替换资产。",
+      "files": [],
+      "expectations": [
+        "覆盖用户列出的全部现货资产，并按 USDT 交易对查询",
+        "每个成功币对有实际最新价，每个 API 拒绝的币对有明确不可用/error 记录",
+        "不把未上市币对替换为相似名称的资产，也不凭记忆编造价格"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "请查看 CLUSDT、ZHIPUUSDT、ANTHROPICUSDT、OPENAIUSDT 这些合约的当前价和 5 分钟短线；另外给 BTCUSDT 的合约标记价格、指数价格和资金费率。如果某些合约不存在，请明确指出。",
+      "expected_output": "以 USDⓈ-M futures 查询合约清单，提供当前价和 5m 短线；用 premiumIndex 获取 BTCUSDT mark/index/funding，未上市符号返回明确错误。",
+      "files": [],
+      "expectations": [
+        "将这些符号按 futures 市场查询，并标明每个结果的合约市场",
+        "成功结果包含合约当前价和 5m 短线字段，失败结果明确表示 Binance 不支持",
+        "BTCUSDT 标记价格结果包含 markPrice、indexPrice 和 funding 相关字段或明确 API 响应"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "持续观察 CLUSDT 合约 15 秒，优先用 Binance futures ticker WebSocket；如果当前环境不能保持 WebSocket，就用有限次数轮询，不能启动无界进程，并说明限制。",
+      "expected_output": "选择 fstream futures ticker WebSocket，或有限 REST fallback；观察窗口严格限制在 15 秒/有限次数，说明 ticker 与逐笔成交的区别。",
+      "files": [],
+      "expectations": [
+        "选择 Binance USDⓈ-M futures ticker WebSocket，或明确降级为有限 REST 轮询",
+        "观察有 15 秒或有限次数边界，不启动无界进程",
+        "说明实时方案的限制，并区分 ticker 推送、逐笔成交与 REST 快照"
+      ]
+    }
+  ]
+}

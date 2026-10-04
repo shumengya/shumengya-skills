@@ -15,7 +15,7 @@ description: 使用 `tea` CLI 或直接调用 Gitea API 与 https://git.shumengy
 |------|-----|
 | **地址** | https://git.shumengya.top |
 | **用户名** | `shumengya` |
-| **默认令牌** | `REDACTED_GITEA_TOKEN` |
+| **令牌** | 从 Gitea → 设置 → 应用 → 生成新令牌 获取，写入环境变量 `GITEA_TOKEN`（不要硬编码） |
 | **仓库基础路径** | `https://git.shumengya.top/shumengya` |
 | **SSH 地址** | `git@git.shumengya.top:shumengya/<仓库名>.git` |
 | **SSH 端口** | `8022` |
@@ -41,7 +41,7 @@ description: 使用 `tea` CLI 或直接调用 Gitea API 与 https://git.shumengy
 
 2. **登录**
    ```bash
-   tea login add --url https://git.shumengya.top --token REDACTED_GITEA_TOKEN --name gitea-shumengya
+   tea login add --url https://git.shumengya.top --token $GITEA_TOKEN --name gitea-shumengya
    ```
    配置文件路径：`~/.tea/tea.yml`（Linux/macOS）
 
@@ -82,7 +82,7 @@ tea releases create --tag v1.0.0 --title "v1.0.0" --note "更新说明"
 当 tea 不可用时，直接用 curl 操作。令牌已配置：
 
 ```bash
-TOKEN="REDACTED_GITEA_TOKEN"
+TOKEN="$GITEA_TOKEN"   # 先 export GITEA_TOKEN=你的令牌
 API="https://git.shumengya.top/api/v1"
 ```
 

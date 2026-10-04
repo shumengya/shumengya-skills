@@ -28,7 +28,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 
 DEFAULT_URL = "https://git.shumengya.top"
-DEFAULT_TOKEN = "REDACTED_GITEA_TOKEN"
+DEFAULT_TOKEN = ""  # 令牌从环境变量 GITEA_TOKEN 读取；在 Gitea → 设置 → 应用 → 生成新令牌
 DEFAULT_OWNER = "shumengya"
 
 # Allow override via environment variables

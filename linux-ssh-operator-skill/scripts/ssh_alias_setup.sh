@@ -23,7 +23,7 @@ Environment:
   REMOTE_PORT         Default SSH port
 
 Examples:
-  ssh_alias_setup.sh bigmengya 192.168.1.10 --install-key
+  ssh_alias_setup.sh my-server 192.168.1.10 --install-key
   ssh_alias_setup.sh -u ubuntu -p 2222 devbox 10.0.0.8
 USAGE
 }

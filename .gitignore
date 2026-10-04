@@ -3,3 +3,11 @@ __pycache__/
 *.pyo
 .env
 *.log
+
+# 真实凭据配置（example 文件保留，真实配置禁止入库）
+quark-sign-skill/config.json
+# Claude 本地设置（含本机路径）
+**/settings.local.json
+.claude/
+# Windows 快捷方式（含本机路径）
+*.lnk
