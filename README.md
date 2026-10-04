@@ -8,7 +8,6 @@ sproutai（萌小芽）agent 技能集合——给 AI 编程助手装的"可插�
 |---|---|---|
 | `cloudflare-cf-skill` | Cloudflare 官方 `cf` CLI 全操作：认证、DNS、Workers 开发部署、KV/R2/D1、WAF、Tunnel、Zero Trust、API Token 模板（含权限组 ID 速查） | 中文 |
 | `github-gh-skill` | GitHub CLI（`gh`）：认证、仓库、Issue、PR、Actions、Release、API/GraphQL 查询 | 中文 |
-| `gitea-tea-skill` | Gitea `tea` CLI + API：私有 Gitea 实例的仓库、Issue、PR、Release 管理 | 中文 |
 | `linux-ssh-operator-skill` | SSH 服务器运维：远程命令、systemd/journalctl、scp/rsync、别名免密、隧道/跳板/端口转发 | 中文 |
 | `binance-price` | 币安现货与 U 本位合约实时行情获取与展示（纯公开接口，无需密钥） | 中/英 |
 | `command-help-zh-skill` | 把任意 CLI 的 `--help` 生成中文翻译 + 高亮的可执行 `<command>-help` 脚本 | 中文 |
@@ -55,8 +54,7 @@ cp -r cloudflare-cf-skill  <项目>/.claude/skills/
 ## 同步远端
 
 ```
-origin → https://github.com/shumengya/smy-skills   （主）
-gitea  → git.shumengya.top:shumengya/smy-skills    （内网镜像）
+github → https://github.com/shumengya/smy-skills
 ```
 
-推送：`git push origin main && git push gitea main`（内网/直连慢时走代理 `127.0.0.1:7891`）。
+推送：`git push github main`（网络慢时走代理 `127.0.0.1:7891`）。
