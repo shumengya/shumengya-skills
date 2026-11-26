@@ -565,9 +565,3 @@ cf alerting silences ...                                  # 临时静默
 
 - 发到 webhook 时，`mechanisms` 写 `{"webhooks": [{"id": "<webhook 的 id>"}]}`。
 - 部分告警需要在 `filters` 里指定 zone 等范围，参数见 `cf alerting policies create --help` 的 `--filters-*`。
-
-## 网络代理（国内环境）
-
-```bash
-export http_proxy=http://127.0.0.1:7891 https_proxy=http://127.0.0.1:7891   # 端口按本机代理调整
-```

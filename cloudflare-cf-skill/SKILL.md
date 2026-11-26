@@ -86,7 +86,6 @@ python scripts/check_cf.py   # 输出 JSON：installed / version / authenticated
 - **Pages 直传部署**：rc.6 的 `cf pages deploy` 不接受 `--project-name`，往已有 Pages 项目直传构建产物时用 `pnpm dlx wrangler pages deploy <目录> --project-name=<项目名>`。
 - **敏感返回值**：`turnstile widgets get` 返回 secret，`user tokens create` 返回 token 明文，汇报时不回显，直接交给用户保存。
 - **API Token**：wrangler/cf 的 OAuth 登录只能新建 Token，不能修改或删除；策略里的权限组只能挂在账号资源上。详见 reference.md 的 J 节。
-- **国内网络慢或超时**：执行前设置代理，如 `export http_proxy=http://127.0.0.1:7891 https_proxy=http://127.0.0.1:7891`（端口按本机代理调整）。
 - **Windows 上 `cf dev` 报权限错误**：换管理员终端重试。
 
 ## 与 Cloudflare MCP 的分工
