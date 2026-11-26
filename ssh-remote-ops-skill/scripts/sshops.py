@@ -30,7 +30,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # 远端是 Windows 时统一交给 PowerShell：脚本走 stdin，避开 cmd/PowerShell 两层引号转义；
 # 整体编译成 scriptblock 再执行，因为 -Command - 逐行读取时多行语句块后面的内容会被吞掉
 PS_STDIN = ('powershell -NoProfile -NonInteractive -Command '
-            '"[Console]::InputEncoding=[Text.Encoding]::UTF8; '
+            '"[Console]::InputEncoding=[Text.Encoding]::UTF8; [Console]::OutputEncoding=[Text.Encoding]::UTF8; '
             '& ([scriptblock]::Create([Console]::In.ReadToEnd()))"')
 
 POSIX_PROBE = r'''
@@ -275,7 +275,11 @@ def advise(local, remote, m):
                  "tar.gz，scp 过去后在远端执行 `tar -xzf 包名 -C 目标目录`（Windows 10 1803+ 自带 tar.exe）。"
                  "scp 远端路径写成 `主机:C:/Users/名字/目录`。")
         if remote["shell"] == "cmd":
-            h.append("远端默认 shell 是 cmd：run 直接发的命令按 cmd 语法解析；PowerShell 语句请用 run --script x.ps1。")
+            h.append("远端默认 shell 是 cmd：run 直接发的命令按 cmd 语法解析；PowerShell 语句请用 run --script x.ps1。"
+                     "中文输出乱码时在命令前加 `chcp 65001 >nul &`。")
+        else:
+            h.append("远端默认 shell 是 PowerShell：run 直接发的命令按 PowerShell 语法解析。中文输出乱码时在命令前加 "
+                     "`[Console]::OutputEncoding=[Text.Encoding]::UTF8;`，或改用 run --script。")
     if remote.get("platform") == "termux":
         h.append("远端是 Termux：" + ("当前以 root 运行；" if remote.get("is_root") else
                                   "普通用户、没有 sudo（Termux 自带 sshd 默认端口 8022）；")
@@ -345,6 +349,8 @@ def cmd_run(a):
         return execute(["ssh", *conn_opts(a), a.host], a.dry_run)
     remote = a.rest[0] if len(a.rest) == 1 else " ".join(a.rest)
     if a.sudo:
+        if detect_shell(a) != "posix":
+            die("Windows 远端没有 sudo：需要管理员权限时用管理员组账户登录（probe 的 is_admin）")
         # 无终端时用 sudo -n：需要密码就立刻失败，而不是卡在提示符上
         remote = ("sudo " if a.tty else "sudo -n ") + remote
     return execute(["ssh", *conn_opts(a), *tty, a.host, remote], a.dry_run)
@@ -458,10 +464,14 @@ def transfer(a, direction):
 
     if mode == "sftp":
         verb = ("put" if direction == "push" else "get") + (" -apr" if a.resume else " -pr")
+        # Windows 的 sftp-server 要求盘符路径写成 /C:/...，否则会拼到家目录后面
+        rp = a.remote.rstrip("/") if direction == "pull" else remote_dst
+        if shell != "posix" and re.match(r"^[A-Za-z]:", rp):
+            rp = "/" + rp
         if direction == "push":
-            pair = (src.as_posix(), remote_dst)
+            pair = (src.as_posix(), rp)
         else:
-            pair = (a.remote.rstrip("/"), local_dst.as_posix())
+            pair = (rp, local_dst.as_posix())
         batch = f'{verb} "{pair[0]}" "{pair[1]}"\n'
         print("sftp 批处理：" + batch.strip(), file=sys.stderr)
         cmd = ["sftp", *conn_opts(a, scp_style=True), "-b", "-", host]
@@ -541,7 +551,9 @@ def cmd_alias(a):
         backup = cfg.with_name(cfg.name + ".bak")
         shutil.copy2(cfg, backup)
         print(f"已备份原配置：{backup}")
-    cfg.write_text(new_text, encoding="utf-8", newline="\n")
+    # 保持原文件的换行风格，Windows 上常见 CRLF
+    eol = "\r\n" if cfg.exists() and b"\r\n" in cfg.read_bytes() else "\n"
+    cfg.write_text(new_text, encoding="utf-8", newline=eol)
     if os.name != "nt":
         os.chmod(cfg, 0o600)
     print(f"别名已写入 {cfg}：ssh {a.name}")

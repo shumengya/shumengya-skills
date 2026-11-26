@@ -1,6 +1,6 @@
 # 各平台 SSH 差异
 
-主流程见 [../SKILL.md](../SKILL.md)。标注「实测」的内容在 Debian 13 服务器和 root 过的 Android Termux 上验证过；其余来自官方文档或常见做法，使用前先用 `sshops probe` 确认实际环境。
+主流程见 [../SKILL.md](../SKILL.md)。标注「实测」的内容在 Debian 13 服务器、root 过的 Android Termux、Windows 11（默认 shell 为 pwsh 7）上验证过；其余来自官方文档或常见做法，使用前先用 `sshops probe` 确认实际环境。
 
 ## Windows 远端（OpenSSH Server）
 
@@ -42,13 +42,21 @@ ssh 用户名@主机 $remotePowershell
 
 ### 路径与传输
 
-- scp：`scp a.txt HOST:C:/Users/me/Desktop/`；sftp 里路径写 `/C:/Users/me`。
+- scp：`scp a.txt HOST:C:/Users/me/Desktop/`（实测）；sftp 里路径要写 `/C:/Users/me`，不加前导 `/` 会被拼到家目录后面（实测，脚本已自动处理）。
 - 没有 rsync。Windows 10 1803 起自带 `C:\Windows\System32\tar.exe`（bsdtar），可以解 tar.gz：`tar -xzf 包.tar.gz -C 目标目录`。
 - 远端常用命令：`Get-Service`、`Restart-Service 名字`、`Get-Process`、`Get-NetTCPConnection -State Listen`、`Get-WinEvent -LogName System -MaxEvents 50`、`Get-PSDrive C`。
 
 ### 中文乱码
 
-cmd 输出默认是 GBK（代码页 936）。`probe` 已自动处理；`run` 是原样透传，需要时在命令前加 `chcp 65001 >nul &`，PowerShell 脚本开头加 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`。
+远端控制台默认按 GBK（代码页 936）输出。`probe` 和 `run --script` 已自动切到 UTF-8；`run` 直接发的命令是原样透传，中文会乱码（实测）。处理办法：
+
+- 默认 shell 是 PowerShell / pwsh：命令前加 `[Console]::OutputEncoding=[Text.Encoding]::UTF8;`（实测有效）。
+- 默认 shell 是 cmd：命令前加 `chcp 65001 >nul &`。
+- 输出较多或较复杂时直接写成 `.ps1` 用 `run --script`。
+
+### 连接时的 post-quantum 警告
+
+本机 OpenSSH 10+ 连接 Windows 自带的旧版 sshd 时会打印 `** WARNING: connection is not using a post-quantum key exchange algorithm`（实测）。这只是提醒服务端版本旧，不影响执行结果，汇报时忽略即可。
 
 ## Windows 本机（作为客户端）
 
