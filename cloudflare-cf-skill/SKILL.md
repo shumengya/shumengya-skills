@@ -1,102 +1,80 @@
 ---
 name: cloudflare-cf-skill
-description: 使用 Cloudflare 官方 `cf` CLI（agentic CLI，覆盖 3000+ API 操作）管理 Cloudflare：认证、DNS 解析、Workers 开发与部署、KV/R2/D1 存储、WAF 防火墙规则、缓存清理、Tunnel、Zero Trust Access、API Token 创建、Analytics 查询。只要用户提到 cf 命令、Cloudflare、CF、CDN、域名解析/DNS、Workers、WAF、清缓存、Tunnel、D1、R2、KV、Zero Trust、Access、CF API Token，或需要在终端/脚本里操作 Cloudflare 资源时，都应使用本技能，即使用户没有说"用 cf 命令"。
+description: 使用 Cloudflare 官方 `cf` CLI 管理 Cloudflare 资源：域名与 DNS 记录、Workers 开发部署、KV/R2/D1 存储、IP 封禁与 WAF 规则、缓存清除、Tunnel、Zero Trust Access、API Token、域名注册、zone 设置。用户提到 cf 命令、Cloudflare/CF、CDN、域名解析/DNS、Workers、封 IP、WAF、清缓存、Tunnel、D1、R2、KV、Zero Trust、Access、CF API Token、买域名，或需要在终端/脚本里操作 Cloudflare 时使用本技能，即使用户没说"用 cf 命令"。
 ---
 
 # Cloudflare cf CLI 技能
 
-## 何时启用
+本文命令基于 `cf 1.0.0-rc.6` 实测（2026-11）。`cf` 仍是预发布版，命令名可能变化；本文没写到的操作按「找命令」流程现查。
 
-用户提到：`cf`、Cloudflare/CF、域名解析、Workers、WAF、清缓存、Tunnel、Zero Trust、R2/KV/D1、API Token、买域名、查流量，或需要程序化操作 Cloudflare 时，按本技能执行。
-
-## 前置检查（一次性）
-
-1. **检查 `cf` 是否已安装**：`cf --version`
-   - 未安装则：`npm i -g cf`（2026-09-28 发布的官方 agentic CLI，替代 wrangler 的新工具）
-   - 若 `cf dev` 本地开发报错，可能是 npm 拦截了 workerd 安装脚本，重装：`npm install -g --allow-scripts=workerd,workerd cf`
-2. **检查登录态**：`cf auth whoami`（输出 JSON：authenticated / email / accounts）
-   - 未登录执行 `cf auth login`（浏览器 OAuth，本机交互完成）
-   - cf 与 wrangler **共享 OAuth 凭据**（wrangler 登录过则 cf 直接可用）
-3. 需要脚本化检测时：`python scripts/check_cf.py`（Python 3.8+ 标准库）
-
-## Agent 使用准则（cf CLI 自带的约定，务必遵守）
-
-- **命令发现用搜索，不要嵌套 --help 链**：
-  ```bash
-  cf cli search "<用动词+资源描述任务>"
-  ```
-  返回 5 个最匹配命令的紧凑 JSON，从里面挑。
-- **搜索词保持匿名**：不要在 search 里带域名、邮箱、账号 ID、Token 等任何身份信息（CLI 明确要求）。
-- **查 API 请求结构**：把命令的 `cf` 前缀换成 `cf schema`，如 `cf schema zones list`。
-- **JSON 是默认输出**：给 Agent 的输出自动压缩省 token，无需再加格式参数。
-- **全局 flag**：`--profile <名字>` 切换认证档；`-z/--zone <域名|ID>` 指定 zone；`-q` 静默。
-
-## 模块索引（按场景跳转）
-
-| 模块 | 内容 |
-|------|------|
-| A. 认证 | `cf auth login/logout/whoami/list` |
-| B. 域名与 DNS | zones 列表、DNS 记录增删改查 |
-| C. Workers 开发 | `cf init/dev/build/deploy`、cloudflare.config.ts |
-| D. 路由与域名绑定 | workers routes |
-| E. 存储 | KV / R2 / D1 |
-| F. 安全 | WAF 规则、防火墙、IP 封禁 |
-| G. 缓存 | cache purge |
-| H. Tunnel | 内网穿透隧道 |
-| I. Zero Trust | Access 应用与策略 |
-| J. API Token | 创建/管理 Token（含权限组速查） |
-| K. Analytics | 流量/安全/性能数据 |
-
-**详细命令与实战模板**见 [reference.md](reference.md)。
-
-## A. 认证
+## 前置检查
 
 ```bash
-cf auth whoami    # 当前身份+账号列表（JSON）
-cf auth login     # 浏览器 OAuth 登录
-cf auth list      # 认证档列表
+python scripts/check_cf.py   # 输出 JSON：installed / version / authenticated / email / accounts
 ```
 
-## B. 域名与 DNS
+- **未安装**：`pnpm add -g cf --allow-build=workerd`（用 npm 则 `npm i -g cf`）。`--allow-build=workerd` 让 `cf dev` 依赖的 workerd 跑完安装脚本，漏掉会导致 `cf dev` 起不来。
+- **未登录**：让用户在终端执行 `! cf auth login`（浏览器 OAuth，需要本人操作）。`cf` 与 wrangler 共用登录凭据，登过 wrangler 就不用再登。
+- **权限不足（403）**：`cf auth scopes [product]` 查看当前登录拿到了哪些权限。
 
-```bash
-cf zones list                                   # 所有 zone（含 id/name/status）
-cf dns-records list -z shumengya.top            # 某域名全部记录
-```
-增删改：先 `cf cli search "create dns record"` 拿准确命令名，再按 `--help` 填参（各版本命令名可能微调，搜索最可靠）。
+## 找命令
 
-## C. Workers 开发（MCP 替代不了的部分）
+1. 先查 [reference.md](reference.md)，那里的命令都实测过。
+2. 没有就搜：`cf cli search "<动作 + 资源类型>"`，返回 5 条候选，挑最合适的一条，不要换说法反复搜。
+   - 搜索词**只写动作和资源类型**，不带域名、邮箱、账号 ID、Token 等身份信息（CLI 明确要求）。
+3. 看参数：`<命令> --help`；看 API 路径和请求体结构：把开头的 `cf` 换成 `cf schema`。
+4. 查官方文档：`cf docs search "<问题>"`。
+5. 不要逐层 `--help` 遍历命令树，CLI 会直接拦下并提示改用 search。
 
-```bash
-cf init       # 新建项目（自动装 Vite 插件、生成 cloudflare.config.ts）
-cf dev        # 本地开发服务器（Vite HMR 热更新）
-cf build      # 构建
-cf deploy     # 部署 Worker / 静态站
-cf migrate    # wrangler 老项目迁移
-```
+## 输出与参数约定
 
-## J. API Token（实战验证过的模板）
+- **stdout 是纯 JSON**，分页信息 `result_info: {...}` 单独打到 **stderr**。解析时只读 stdout；要判断是否翻页再看 stderr。
+- 分页：多数 list 命令支持 `--page` / `--per-page`，部分用 `--cursor`（如 `kv keys list`）。`cf workers list` 默认每页 10 条，统计总数要看 `total_count`。
+- `-z/--zone` 可以直接写域名，不必先查 zone ID。
+- 写操作的参数大多只能通过 `--body '<JSON>'` 传入，或用 `--body @<文件路径>` 读文件（Windows 用 `@D:/tmp/x.json` 这种正斜杠绝对路径）。请求体字段看 `--help` 里的 Shape 说明或 Cloudflare API 文档。
+- 汇报结果：用 Python 从 JSON 里提取关键字段做成表格，不贴原始长 JSON。
+- 输出含中文时用 `uv run python -X utf8` 处理。
 
-**关键坑**（2026-10 实测）：
-1. wrangler OAuth 凭据**只能建 Token、不能改/删**（update/delete 返回 403）→ 升级权限需重建 Token + 更新引用 + 面板手删旧 Token
-2. `cf user tokens create` 的 policies 里 **zone 资源类型不被支持**（报 `[1001] com.cloudflare.api.zone is not a supported resource type`）→ 正确做法：**所有 permission_groups 全挂到 account 资源**：
-   ```json
-   [{"name":"...","effect":"allow",
-     "resources":{"com.cloudflare.api.account.<账号ID>":"*"},
-     "permission_groups":[{"id":"<组ID>"},...]}]
-   ```
-3. 权限组 ID 查询：`cf user tokens permission-groups list`（重名组注意看 scopes 字段区分 account 级/zone 级）
-4. `--policies @file.json` 传策略文件，避免 shell 转义问题
+## 写操作流程（必须遵守）
 
-完整流程与常用权限组 ID 见 reference.md 的 J 节。
+适用于创建、修改、删除、清缓存、部署、注册域名等任何会改变线上状态的命令：
 
-## 实战注意事项
+1. **先读现状**：用 list/get 确认目标存在、找到准确的 ID，避免改错记录。
+2. **`--dry-run` 预览**：几乎所有命令都支持，输出将要发出的 HTTP 方法、URL 和请求体，不会真正执行。
+3. **告诉用户**将改哪个资源、改成什么，得到确认后再执行。删除、清全站缓存、注册域名（会扣费）、删 Tunnel 这类操作必须单独确认。
+4. **执行后回读**：再用 get/list 确认结果，向用户汇报。
 
-- **大陆网络慢**：执行前 `export http_proxy=http://<代理> https_proxy=http://<代理>`（如 127.0.0.1:7891 或内网 mihomo）
-- **Windows**：`cf dev` 需要管理员权限（workerd）
-- **与 Cloudflare MCP 的分工**：日常运维（改 DNS/封 IP/清缓存/查流量）优先走 MCP（Token 权限边界清晰）；本地开发、部署项目、买域名、认证管理走 cf。两者互补。
+非交互环境下，删除类命令会卡在确认提示，需要加 `-f/--force`；只在用户确认后加。
 
-## 输出规范
+## 常用命令速查
 
-- 汇报结果时用表格或分组列表，长 JSON 用 python 提取关键字段再展示
-- 涉及创建/删除/修改资源的操作，执行前先说明将做什么、影响哪个资源，执行后回报结果
+| 任务 | 命令 |
+|---|---|
+| 当前登录身份 | `cf auth whoami` |
+| 列出域名 | `cf zones list` |
+| 列出 DNS 记录 | `cf dns records list -z example.com [--type A] [--name-contains api]` |
+| 新建 DNS 记录 | `cf dns records create -z example.com --body '{"type":"A","name":"api","content":"192.0.2.1","proxied":true,"ttl":1}'` |
+| 修改 / 删除记录 | `cf dns records edit <记录ID> -z example.com --body '{...}'` / `cf dns records delete <记录ID> -z example.com` |
+| 列出 Workers | `cf workers list` |
+| 部署当前项目 | `cf deploy`（先 `cf deploy --dry-run` 构建并检查） |
+| KV / R2 / D1 列表 | `cf kv namespaces list` / `cf r2 buckets list` / `cf d1 list` |
+| D1 执行 SQL | `cf d1 query <数据库UUID> --sql "SELECT ..."` |
+| 封禁 IP | `cf firewall access-rules create -z example.com --configuration-target ip --configuration-value 192.0.2.1 --access-rule-mode block --notes "原因"` |
+| 清指定 URL 缓存 | `cf cache purge -z example.com --body '{"files":["https://example.com/a.js"]}'` |
+| Tunnel 列表 | `cf tunnels list` |
+| 读 / 改 zone 设置 | `cf zones settings get always_use_https -z example.com` / `cf zones settings edit always_use_https -z example.com --body '{"value":"on"}'` |
+
+各模块的完整用法、Token 模板、权限组 ID 见 [reference.md](reference.md)。
+
+## 已知坑
+
+- **旧命令名已失效**：`cf dns-records ...` 会报 `Unknown command`，正确写法是 `cf dns records ...`。DNS 新建记录不支持 `--type/--name` 这类参数，只能用 `--body`。
+- **Workers 路由 / 自定义域名**：rc.6 没有单独的 `cf workers routes` 命令。路由写在项目的 `cloudflare.config.ts` 里，随 `cf deploy` 生效，或用 `cf workers triggers deploy` 单独应用。现有绑定可以在 `cf workers list` 结果的 `references.domains` 里看到。
+- **WAF 自定义规则**：`cf rulesets entrypoint get http_request_firewall_custom -z <域名>` 返回 `[10003] ... 404` 表示该域名还没有任何自定义规则，不是命令错误。
+- **API Token**：wrangler/cf 的 OAuth 登录只能新建 Token，不能修改或删除；策略里的权限组只能挂在账号资源上。详见 reference.md 的 J 节。
+- **国内网络慢或超时**：执行前设置代理，如 `export http_proxy=http://127.0.0.1:7891 https_proxy=http://127.0.0.1:7891`（端口按本机代理调整）。
+- **Windows 上 `cf dev` 报权限错误**：换管理员终端重试。
+
+## 与 Cloudflare MCP 的分工
+
+如果会话里同时有 Cloudflare MCP：日常运维（改 DNS、封 IP、清缓存、查流量）优先走 MCP，它的 Token 权限范围更明确；本地开发、部署、域名注册、认证管理走 `cf`。

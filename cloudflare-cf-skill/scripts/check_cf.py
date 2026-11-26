@@ -46,7 +46,7 @@ def main():
     # Windows 上 cf 是 cf.cmd/cf.exe，shutil.which 检查
     exe = shutil.which("cf")
     if exe is None:
-        result["tips"].append("未安装：执行 npm i -g cf")
+        result["tips"].append("未安装：执行 pnpm add -g cf --allow-build=workerd（或 npm i -g cf）")
         print(json.dumps(result, ensure_ascii=False))
         return
 
