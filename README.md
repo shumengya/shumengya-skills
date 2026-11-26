@@ -1,4 +1,4 @@
-# smy-skills
+# shumengya-skills
 
 sproutai（萌小芽）agent 技能集合——给 AI 编程助手装的"可插拔能力包"。每个子目录是一个独立 skill，按 [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) 规范组织（`SKILL.md` + 可选 `reference.md` / `scripts/`），可被 sprout、Claude Code 及任何支持 skills 机制的 agent 加载。
 
@@ -54,7 +54,11 @@ cp -r cloudflare-cf-skill  <项目>/.claude/skills/
 ## 同步远端
 
 ```
-github → https://github.com/shumengya/smy-skills
+origin → https://github.com/shumengya/shumengya-skills
 ```
 
-推送：`git push github main`（网络慢时走代理 `127.0.0.1:7891`）。
+推送：`git push origin main`。网络慢时临时走代理，不写进 git 配置：
+
+```bash
+git -c http.proxy=http://127.0.0.1:7880 push origin main
+```
