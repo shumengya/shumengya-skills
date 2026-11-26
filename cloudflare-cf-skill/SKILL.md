@@ -1,6 +1,6 @@
 ---
 name: cloudflare-cf-skill
-description: 使用 Cloudflare 官方 `cf` CLI 管理 Cloudflare 资源：域名与 DNS 记录、Workers 开发部署、KV/R2/D1 存储、IP 封禁与 WAF 规则、缓存清除、Tunnel、Zero Trust Access、API Token、域名注册、zone 设置。用户提到 cf 命令、Cloudflare/CF、CDN、域名解析/DNS、Workers、封 IP、WAF、清缓存、Tunnel、D1、R2、KV、Zero Trust、Access、CF API Token、买域名，或需要在终端/脚本里操作 Cloudflare 时使用本技能，即使用户没说"用 cf 命令"。
+description: 使用 Cloudflare 官方 `cf` CLI 管理 Cloudflare 资源：域名与 DNS 记录、Workers 与 Pages 开发部署、KV/R2/D1 存储、Queues、Durable Objects、Secrets Store、IP 封禁与 WAF、重定向/缓存/限速规则、缓存清除、Tunnel、Zero Trust Access、邮件路由、Turnstile、SSL 证书、告警通知、API Token、域名注册、zone 设置。用户提到 cf 命令、Cloudflare/CF、CDN、域名解析/DNS、Workers、Pages、封 IP、WAF、重定向、缓存规则、限速、清缓存、Tunnel、D1、R2、KV、队列、Durable Object、Zero Trust、Access、邮件转发、Email Routing、Turnstile、人机验证、SSL 证书、证书到期、告警、CF API Token、买域名，或需要在终端/脚本里操作 Cloudflare 时使用本技能，即使用户没说"用 cf 命令"。
 ---
 
 # Cloudflare cf CLI 技能
@@ -40,8 +40,8 @@ python scripts/check_cf.py   # 输出 JSON：installed / version / authenticated
 适用于创建、修改、删除、清缓存、部署、注册域名等任何会改变线上状态的命令：
 
 1. **先读现状**：用 list/get 确认目标存在、找到准确的 ID，避免改错记录。
-2. **`--dry-run` 预览**：几乎所有命令都支持，输出将要发出的 HTTP 方法、URL 和请求体，不会真正执行。
-3. **告诉用户**将改哪个资源、改成什么，得到确认后再执行。删除、清全站缓存、注册域名（会扣费）、删 Tunnel 这类操作必须单独确认。
+2. **`--dry-run` 预览**：几乎所有命令都支持，输出将要发出的 HTTP 方法、URL 和请求体，不会真正执行。它只在本地检查参数格式，**不代表服务端会接受**（字段取值、套餐限制要执行后才知道）。
+3. **告诉用户**将改哪个资源、改成什么，得到确认后再执行。删除、清全站缓存、清空队列、注册域名（会扣费）、删 Tunnel、`rulesets entrypoint update` 这类操作必须单独确认。
 4. **执行后回读**：再用 get/list 确认结果，向用户汇报。
 
 非交互环境下，删除类命令会卡在确认提示，需要加 `-f/--force`；只在用户确认后加。
@@ -63,6 +63,15 @@ python scripts/check_cf.py   # 输出 JSON：installed / version / authenticated
 | 清指定 URL 缓存 | `cf cache purge -z example.com --body '{"files":["https://example.com/a.js"]}'` |
 | Tunnel 列表 | `cf tunnels list` |
 | 读 / 改 zone 设置 | `cf zones settings get always_use_https -z example.com` / `cf zones settings edit always_use_https -z example.com --body '{"value":"on"}'` |
+| 邮件路由状态 / 规则 | `cf email-routing settings get -z example.com` / `cf email-routing rules list-account -z example.com` |
+| Pages 项目 / 部署记录 | `cf pages list` / `cf pages deployments list --project-name <项目名>` |
+| 查某类规则（重定向、缓存、限速…） | `cf rulesets entrypoint get <phase> -z example.com`，phase 对照表见 reference.md P 节 |
+| 追加一条规则 | `cf rulesets rules create <ruleset-id> -z example.com --body '{...}'` |
+| Turnstile 组件 | `cf turnstile widgets list` |
+| 队列 / Durable Objects | `cf queues list` / `cf durable-objects namespaces list` |
+| 账号级密钥 | `cf secrets-store stores list` → `cf secrets-store secrets list --store-id <id>` |
+| SSL 证书状态与到期 | `cf ssl certificate-packs list -z example.com --per-page 50` |
+| 告警策略 | `cf alerting policies list` / `cf alerting available-alerts list` |
 
 各模块的完整用法、Token 模板、权限组 ID 见 [reference.md](reference.md)。
 
@@ -70,7 +79,12 @@ python scripts/check_cf.py   # 输出 JSON：installed / version / authenticated
 
 - **旧命令名已失效**：`cf dns-records ...` 会报 `Unknown command`，正确写法是 `cf dns records ...`。DNS 新建记录不支持 `--type/--name` 这类参数，只能用 `--body`。
 - **Workers 路由 / 自定义域名**：rc.6 没有单独的 `cf workers routes` 命令。路由写在项目的 `cloudflare.config.ts` 里，随 `cf deploy` 生效，或用 `cf workers triggers deploy` 单独应用。现有绑定可以在 `cf workers list` 结果的 `references.domains` 里看到。
-- **WAF 自定义规则**：`cf rulesets entrypoint get http_request_firewall_custom -z <域名>` 返回 `[10003] ... 404` 表示该域名还没有任何自定义规则，不是命令错误。
+- **WAF 自定义规则**：`cf rulesets entrypoint get http_request_firewall_custom -z <域名>` 返回 `[10003] ... 404` 表示该域名还没有任何自定义规则，不是命令错误。其他阶段（重定向、限速等）同理。
+- **`rulesets entrypoint update` 会整体替换**：它是 PUT，传入的 `rules` 会覆盖该阶段的全部规则。阶段已有规则时用 `rulesets rules create <ruleset-id>` 追加，只有 404 时才用 `entrypoint update` 新建。
+- **ID 参数写法不统一**：同一组命令里有的用位置参数，有的要用 flag。例如 `pages domains create <项目名>` 与 `pages domains list --project-name`、`queues consumers create <queue-id>` 与 `queues consumers list --queue-id`、`rules lists items create <列表ID>` 与 `rules lists items list --list-id`。报 `Missing required argument` 时看 `--help` 换写法。
+- **列邮件路由规则**用 `cf email-routing rules list-account -z <域名>`，没有 `rules list`。
+- **Pages 直传部署**：rc.6 的 `cf pages deploy` 不接受 `--project-name`，往已有 Pages 项目直传构建产物时用 `pnpm dlx wrangler pages deploy <目录> --project-name=<项目名>`。
+- **敏感返回值**：`turnstile widgets get` 返回 secret，`user tokens create` 返回 token 明文，汇报时不回显，直接交给用户保存。
 - **API Token**：wrangler/cf 的 OAuth 登录只能新建 Token，不能修改或删除；策略里的权限组只能挂在账号资源上。详见 reference.md 的 J 节。
 - **国内网络慢或超时**：执行前设置代理，如 `export http_proxy=http://127.0.0.1:7891 https_proxy=http://127.0.0.1:7891`（端口按本机代理调整）。
 - **Windows 上 `cf dev` 报权限错误**：换管理员终端重试。

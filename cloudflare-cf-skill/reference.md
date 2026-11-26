@@ -164,7 +164,7 @@ cf firewall access-rules delete <规则ID> -z example.com
 cf rulesets entrypoint get http_request_firewall_custom -z example.com
 ```
 
-- 返回 `[10003] could not find entrypoint ruleset ... 404`（实测）表示还没有自定义规则。此时用 `cf rulesets entrypoint update http_request_firewall_custom -z example.com --body @rules.json` 建立入口规则集。
+- 返回 `[10003] could not find entrypoint ruleset ... 404`（实测）表示还没有自定义规则。此时用 `cf rulesets entrypoint update http_request_firewall_custom -z example.com --body @rules.json` 建立入口规则集。这个命令是 PUT，会整体替换该阶段的全部规则，只在 404 时使用，详见 P 节。
 - 已有规则集时，往里加单条规则：`cf rulesets rules create <ruleset-id> -z example.com --body @rule.json`；`--validate-only` 只校验不保存。
 - 规则体结构用 `cf schema rulesets rules create` 和 `cf docs search "waf custom rules api"` 确认后再写。
 
@@ -297,6 +297,274 @@ cf zones settings edit <设置名> -z example.com --body '{"value":"on"}'   # �
 ```
 
 常用设置名：`always_use_https`、`ssl`（off / flexible / full / strict）、`min_tls_version`、`automatic_https_rewrites`、`brotli`、`development_mode`、`security_level`、`browser_cache_ttl`。`editable: false` 表示当前套餐不能改。
+
+## N. 邮件路由（Email Routing）
+
+把发往自己域名的邮件转发到其他邮箱或交给 Worker 处理。
+
+```bash
+cf email-routing settings get -z example.com      # 实测：enabled / status（ready、unconfigured 等）
+cf email-routing dns get -z example.com           # 实测：启用所需的 MX、TXT 记录
+cf email-routing enable -z example.com            # 启用，自动添加 MX/SPF 记录（实测 dry-run）
+cf email-routing disable -z example.com
+cf email-routing dns unlock -z example.com        # 解锁这些记录以便手动修改
+```
+
+**目标地址**（账号级，转发前必须先验证）：
+
+```bash
+cf email-routing addresses list                   # 实测：status=verified 才能用
+cf email-routing addresses create --email me@example.net   # 实测 dry-run；对方邮箱会收到验证邮件
+cf email-routing addresses delete <地址ID>
+```
+
+**路由规则**：
+
+```bash
+cf email-routing rules list-account -z example.com     # 实测；注意不是 rules list
+cf email-routing rules get <规则ID> -z example.com
+
+# 实测 dry-run：hi@example.com 转发到已验证邮箱
+cf email-routing rules create -z example.com --name "hi 转发" \
+  --matchers '[{"type":"literal","field":"to","value":"hi@example.com"}]' \
+  --actions '[{"type":"forward","value":["me@example.net"]}]'
+
+cf email-routing rules update <规则ID> -z example.com --body '{...完整规则...}'
+cf email-routing rules delete <规则ID> -z example.com
+
+# catch-all：没匹配到的地址全部交给 Worker（实测 dry-run，PUT 覆盖）
+cf email-routing rules catch-all get -z example.com
+cf email-routing rules catch-all update -z example.com \
+  --body '{"enabled":true,"matchers":[{"type":"all"}],"actions":[{"type":"worker","value":["<worker名>"]}]}'
+```
+
+- `actions[].type`：`forward`（转发到已验证地址）、`worker`（交给 Worker 的 `email()` 处理）、`drop`（丢弃）。
+- `matchers[].type`：`literal`（精确匹配 `to` 地址）或 `all`（catch-all 用）。
+- 启用前先确认域名没有其他邮件服务的 MX 记录，启用会接管邮件收发。
+
+## O. Pages
+
+```bash
+cf pages list                                            # 实测：项目名、*.pages.dev 子域名、生产分支
+cf pages get <项目名>
+cf pages deployments list --project-name <项目名> [--env production|preview] --per-page 5   # 实测
+cf pages deployments get <部署ID> --project-name <项目名>
+cf pages deployments rollback <部署ID> --project-name <项目名>   # 实测 dry-run：回滚到指定部署
+cf pages deployments retry <部署ID> --project-name <项目名>
+cf pages domains list --project-name <项目名>             # 实测：含 status 和证书验证信息
+cf pages domains create <项目名> --name www.example.com   # 实测 dry-run：绑定自定义域名
+cf pages domains delete www.example.com --project-name <项目名>
+cf pages create ... / cf pages edit <项目名> ... / cf pages delete <项目名>
+```
+
+- **参数写法不统一**（实测）：`domains create` 的项目名是位置参数，`domains list`、`deployments list/rollback` 要用 `--project-name`。报 `Missing required argument` 时换一种写法。
+- **直传部署**：rc.6 的 `cf pages deploy [目录]` 不接受 `--project-name`（实测报 `Unknown arguments`），行为未验证。需要把构建产物直传到已有 Pages 项目时，用官方文档的 wrangler 写法：`pnpm dlx wrangler pages deploy <目录> --project-name=<项目名>`。新项目建议直接用 C 节的 `cf deploy` 部署成 Workers 静态站。
+- 绑定自定义域名后，`domains list` 的 `status` 变成 `active` 才算完成；域名不在本账号时需要按 `validation_data` 手动加 DNS 记录。
+
+## P. 重定向、缓存、限速等规则（Rulesets）
+
+和 F 节的 WAF 是同一套命令，区别只在**阶段（phase）**：
+
+| 用途 | phase |
+|---|---|
+| 单条重定向（Redirect Rules） | `http_request_dynamic_redirect` |
+| 缓存规则（Cache Rules） | `http_request_cache_settings` |
+| 限速规则（Rate Limiting） | `http_ratelimit` |
+| URL 重写（Transform Rules） | `http_request_transform` |
+| 修改请求头 / 响应头 | `http_request_late_transform` / `http_response_headers_transform` |
+| 源站规则（Origin Rules） | `http_request_origin` |
+| 配置规则（Configuration Rules） | `http_config_settings` |
+| WAF 自定义规则 | `http_request_firewall_custom` |
+
+**查看**：
+
+```bash
+cf rulesets list -z example.com                          # 实测：所有规则集（含托管规则集）
+cf rulesets entrypoint get <phase> -z example.com        # 实测：返回规则集 ID 和 rules[]；404 [10003] 表示该阶段还没有规则
+```
+
+**加规则：阶段已有规则集时，一律用 `rules create` 追加**：
+
+```bash
+# 实测 dry-run：old.example.com 的请求 301 到 new.example.com，保留路径和查询串
+cf rulesets rules create <ruleset-id> -z example.com --body '{
+  "description": "old 到 new",
+  "expression": "(http.host eq \"old.example.com\")",
+  "action": "redirect",
+  "action_parameters": {"from_value": {"status_code": 301, "preserve_query_string": true,
+    "target_url": {"expression": "concat(\"https://new.example.com\", http.request.uri.path)"}}}
+}'
+cf rulesets rules update <rule-id> --ruleset-id <ruleset-id> -z example.com --body '{...}'
+cf rulesets rules delete <rule-id> --ruleset-id <ruleset-id> -z example.com
+```
+
+`--validate-only` 让服务端只校验不保存（未在本技能中实测）；`--position-before/after/index` 控制规则顺序。
+
+**阶段还没有规则集（404）时才用 `entrypoint update` 新建**。它是 PUT，会用传入的 `rules` **整体替换**该阶段的全部规则；对已有规则的阶段执行，原有规则会被清掉。
+
+```bash
+# 实测 dry-run：/login 同一 IP 10 秒超过 5 次就拦截 10 秒
+cf rulesets entrypoint update http_ratelimit -z example.com --rules '[{
+  "description": "login 限速",
+  "expression": "(http.request.uri.path eq \"/login\")",
+  "action": "block",
+  "ratelimit": {"characteristics": ["cf.colo.id", "ip.src"], "period": 10,
+                "requests_per_period": 5, "mitigation_timeout": 10}
+}]'
+```
+
+免费套餐的限速规则数量和可选周期有限制，服务端会拒绝不支持的参数。
+
+**缓存规则的 action**（来自现有规则的实测结构）：
+
+```json
+{"action": "set_cache_settings",
+ "action_parameters": {"cache": true,
+   "edge_ttl": {"mode": "override_origin", "default": 86400},
+   "browser_ttl": {"mode": "respect_origin"}}}
+```
+
+`edge_ttl.mode` / `browser_ttl.mode` 可选 `respect_origin`、`override_origin`（配合 `default` 秒数）等；`"cache": false` 表示绕过缓存。
+
+**批量重定向（Bulk Redirects）**：重定向写在账号级列表里，再由 `http_request_redirect` 阶段的规则引用列表。
+
+```bash
+cf rules lists list                                       # 实测：kind 为 redirect / ip / hostname / asn
+cf rules lists items list --list-id <列表ID>              # 实测：每项含 redirect.source_url / target_url / status_code
+cf rules lists items create <列表ID> --body '[{"redirect":{"source_url":"a.example.com/","target_url":"https://b.example.com/","status_code":301}}]'   # 实测 dry-run
+cf rules lists bulk-operations get ...                    # 列表写入是异步的，用返回的 operation_id 查进度
+```
+
+- `rules lists items list` 必须用 `--list-id`，写成位置参数会报 `Missing required argument`（实测）。
+- 表达式语法（`http.host`、`http.request.uri.path`、`wildcard_replace()`、`concat()` 等）查 `cf docs search "rules language fields"`。
+
+## Q. Turnstile 人机验证
+
+```bash
+cf turnstile widgets list                                 # 实测：name、sitekey、mode、domains
+cf turnstile widgets get <sitekey>                        # 返回里含 secret，属于敏感信息，不要回显
+cf turnstile widgets create --name <名字> --domains example.com --widget-mode managed   # 实测 dry-run
+cf turnstile widgets update <sitekey> --body '{...}'
+cf turnstile widgets rotate-secret <sitekey> [--invalidate-immediately]   # 轮换 secret
+cf turnstile widgets delete <sitekey>
+```
+
+- `--widget-mode`：`managed`（按风险决定是否交互）、`non-interactive`、`invisible`。
+- 前端用 sitekey 渲染组件，后端用 secret 调 `https://challenges.cloudflare.com/turnstile/v0/siteverify` 校验 token。
+- 创建或轮换后返回的 secret 直接交给用户放进后端配置，不写进仓库或日志。轮换时不加 `--invalidate-immediately`，旧 secret 会保留一段宽限期，避免线上服务立刻校验失败。
+
+## R. Queues 消息队列
+
+```bash
+cf queues list                                            # 实测（当前账号为空）
+cf queues create --queue-name <名字>                       # 实测 dry-run
+cf queues get <queue-id> / cf queues edit <queue-id> ... / cf queues delete <queue-id>
+
+# 消费者：把队列绑定给 Worker（type=worker）或开放 HTTP 拉取（type=http_pull）
+cf queues consumers list --queue-id <queue-id>            # 注意这里是 --queue-id，create 是位置参数
+cf queues consumers create <queue-id> --type worker --script-name <worker名> \
+  --settings-batch-size 10 --settings-max-retries 3 [--dead-letter-queue <死信队列名>]   # 实测 dry-run
+
+# 消息
+cf queues messages push <queue-id> --body '{"body":{"hello":"world"}}' [--delay-seconds 30]   # 实测 dry-run
+cf queues messages bulk-push ...
+cf queues messages peek <queue-id>                        # 查看但不消费
+cf queues messages pull <queue-id> / ack <queue-id>       # http_pull 消费者拉取和确认
+
+cf queues purge start <queue-id>                          # 清空所有待处理消息，不可恢复，必须单独确认
+cf queues purge status <queue-id>
+```
+
+用 Worker 消费时，一般在项目的 `cloudflare.config.ts` 里声明生产者/消费者绑定，随 `cf deploy` 生效；上面的命令用于排查和手动运维。
+
+## S. Durable Objects
+
+```bash
+cf durable-objects namespaces list                        # 实测：id、name、所属 script、class、use_sqlite
+cf durable-objects namespaces objects list --id <namespace-id> [--limit 20]   # 实测：列出已创建的对象实例
+```
+
+CLI 只提供查看。Durable Object 的类定义、绑定和迁移（新增、重命名、删除类）写在项目配置里，随 `cf deploy` 生效。
+
+## T. Secrets Store（账号级密钥）
+
+多个 Worker、AI Gateway 共用同一份密钥时使用；只给单个 Worker 用的密钥用 C 节的 `cf workers secrets`。
+
+```bash
+cf secrets-store stores list                              # 实测：通常有一个 default_secrets_store
+cf secrets-store secrets list --store-id <store-id>       # 实测：只返回名称、作用域、状态，不返回值
+cf secrets-store secrets get <secret-id> --store-id <store-id>     # edit / delete 同样写法
+cf secrets-store quota ...
+
+# 实测 dry-run：请求体是数组，可一次建多个
+cf secrets-store secrets create <store-id> --body @D:/tmp/<任务>/secrets.json
+```
+
+`secrets.json` 示例：`[{"name":"API_KEY","value":"<值>","scopes":["workers"]}]`。
+
+- 密钥值写进临时文件再用 `@` 引用，不要直接写在命令行里（会进 shell 历史和日志），用完删掉临时文件。
+- `scopes` 决定哪些产品能读取，常用 `workers`、`ai_gateway`。
+
+## U. SSL/TLS 证书
+
+```bash
+cf ssl certificate-packs list -z example.com [--status all]   # 实测：type、hosts、status、certificate_authority
+cf ssl certificate-packs get <证书包ID> -z example.com
+cf ssl verification get -z example.com                    # 实测：certificate_status、validation_method
+cf ssl verification edit <证书包ID> -z example.com ...    # 更换验证方式（txt / http / email）
+cf ssl universal settings get -z example.com              # 实测：enabled、certificate_authority
+cf ssl universal settings edit -z example.com ...
+cf ssl recommendations get -z example.com                 # 推荐的 SSL 模式；实测当前返回 [7003] No route，接口可能已下线
+```
+
+查证书到期时间：`certificate-packs list` 每项的 `certificates[].expires_on`（实测），用 Python 提取：
+
+```bash
+# 默认每页 20 条，证书包多时要加 --per-page（实测某域名有 40 个）
+cf ssl certificate-packs list -z example.com --per-page 50 | uv run python -X utf8 -c "
+import json,sys
+for p in json.load(sys.stdin):
+    for c in p['certificates']:
+        print(p['type'], p['status'], ','.join(c['hosts']), c['expires_on'][:10], c['issuer'])"
+```
+
+- 加密模式（off / flexible / full / strict）在 M 节用 `cf zones settings edit ssl` 修改。
+- `certificate-packs create/delete` 是付费的高级证书（ACM），操作前确认。
+
+## V. 告警通知（Notifications）
+
+```bash
+cf alerting available-alerts list                         # 实测：按类别列出可订阅的 alert_type
+cf alerting policies list                                 # 实测：已有通知策略
+cf alerting destinations webhooks list                    # 实测
+cf alerting destinations webhooks create --name <名字> --url https://example.com/hook [--secret <值>]   # 实测 dry-run
+cf alerting policies create --body @D:/tmp/<任务>/policy.json   # 实测 dry-run
+cf alerting policies test ...                             # 发一条测试通知
+cf alerting history list                                  # 历史通知
+cf alerting silences ...                                  # 临时静默
+```
+
+`policy.json` 示例（通用 SSL 证书事件发邮件）：
+
+```json
+{"name": "SSL 证书事件", "alert_type": "universal_ssl_event_type", "enabled": true,
+ "mechanisms": {"email": [{"id": "me@example.net"}]}}
+```
+
+常用 `alert_type`（实测自 `available-alerts list`）：
+
+| 场景 | alert_type |
+|---|---|
+| 通用 SSL 证书签发/续期/失败 | `universal_ssl_event_type` |
+| 高级证书事件 | `dedicated_ssl_certificate_event_type` |
+| 自定义证书到期 | `custom_ssl_certificate_event_type` |
+| 七层 DDoS 攻击 | `dos_attack_l7` |
+| 源站无法访问 | `real_origin_monitoring` |
+| Pages 构建/部署事件 | `pages_event_alert` |
+| 健康检查状态变化 | `health_check_status_notification` |
+
+- 发到 webhook 时，`mechanisms` 写 `{"webhooks": [{"id": "<webhook 的 id>"}]}`。
+- 部分告警需要在 `filters` 里指定 zone 等范围，参数见 `cf alerting policies create --help` 的 `--filters-*`。
 
 ## 网络代理（国内环境）
 
