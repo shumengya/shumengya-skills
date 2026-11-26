@@ -1,0 +1,3 @@
+interface:
+  display_name: "SSH Remote Ops"
+  short_description: "Operate any SSH host (Linux, macOS, Windows, Termux, OpenWrt): commands, file transfer, aliases"
